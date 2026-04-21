@@ -19,11 +19,11 @@ npm run dev
 # dist 빌드 (배포용)
 npm run build
 
-# setup 재적용 (Bootstrap/Pretendard 파일 재복사)
+# setup 재적용 (Bootstrap/Pretendard/Swiper 파일 재복사)
 npm run setup
 
 # 패키지 버전 업그레이드 예시
-npm install bootstrap@latest bootstrap-icons@latest pretendard@latest
+npm install bootstrap@latest bootstrap-icons@latest pretendard@latest swiper@latest
 npm run setup
 ```
 
@@ -39,19 +39,21 @@ web-publish-{site}/
 │   │   │   ├── bootstrap.min.css         ← Bootstrap 5 (setup.js 자동 복사)
 │   │   │   ├── bootstrap-icons.min.css   ← Bootstrap Icons (setup.js 자동 복사)
 │   │   │   ├── pretendard.css            ← Pretendard (setup.js 자동 복사)
+│   │   │   ├── swiper-bundle.min.css     ← Swiper (setup.js 자동 복사)
 │   │   │   ├── fontawesome.min.css       ← Font Awesome Pro (수동 배치)
 │   │   │   ├── style.css                 ← 전역 공통 스타일
 │   │   │   ├── main.css                  ← index.html 전용 스타일
 │   │   │   └── sub.css                   ← sub.html 전용 스타일
 │   │   ├── js/
 │   │   │   ├── bootstrap.bundle.min.js   ← Bootstrap JS + Popper (setup.js 자동 복사)
+│   │   │   ├── swiper-bundle.min.js      ← Swiper (setup.js 자동 복사)
 │   │   │   ├── script.js                 ← 전역 공통 스크립트
 │   │   │   ├── main.js                   ← index.html 전용 스크립트
 │   │   │   └── sub.js                    ← sub.html 전용 스크립트
 │   │   ├── images/
 │   │   └── fonts/
 │   │       ├── bootstrap-icons/          ← Bootstrap Icons webfonts (setup.js 자동 복사)
-│   │       ├── pretendard/               ← Pretendard woff2 (setup.js 자동 복사)
+│   │       ├── pretendard/               ← Pretendard woff/woff2 (setup.js 자동 복사)
 │   │       └── fontawesome/              ← Font Awesome Pro webfonts (수동 배치)
 │   ├── include/
 │   │   ├── header.html                   ← 공통 헤더 (data-include로 로드)
@@ -79,6 +81,7 @@ npm run setup
 ```
 
 `npm run setup`은 `scripts/setup.js`가 실행되어 `node_modules`에서 패키지 파일을 `src/assets/` 폴더로 복사하고 자동 패치합니다.
+현재 기본 지원 대상은 Bootstrap, Bootstrap Icons, Pretendard, Swiper입니다.
 
 ### 2. 개발 서버 실행
 
@@ -100,8 +103,10 @@ npm run build
 | 처리 항목 | 내용 |
 |---|---|
 | `data-include` 인라인 | header/footer HTML이 각 페이지에 직접 삽입됨 |
-| 웹폰트 경로 치환 | CSS의 `../fonts/*/파일명` → `${webfontDirectory}파일명` |
-| 이미지 경로 치환 | `assets/images/` → `${imgDirectory}` |
+| 하위 폴더 HTML 처리 | `src/` 아래 모든 HTML을 재귀적으로 빌드 |
+| 상대경로 include 지원 | `./`, `../`, `/include/...` 형태의 `data-include` 처리 |
+| 웹폰트 경로 치환 | CSS의 `../fonts/...` → `${fontDirectory}...` |
+| 이미지 경로 치환 | CSS는 `assets/images/` → `${imgDirectory}`, HTML은 `assets/images/` → `${path.images}` |
 
 CMS 변수명은 `scripts/build.js` 상단의 `CMS` 객체에서 수정할 수 있습니다.
 
@@ -109,8 +114,8 @@ CMS 변수명은 `scripts/build.js` 상단의 `CMS` 객체에서 수정할 수 �
 const CMS = {
   root:    "${rootDirectory}",
   img:     "${imgDirectory}",
+  imgHtml: "${path.images}",
   font:    "${fontDirectory}",
-  webfont: "${webfontDirectory}",
 };
 ```
 

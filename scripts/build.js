@@ -23,8 +23,8 @@ const DIST = path.join(ROOT, "dist");
 const CMS = {
   root:     "${rootDirectory}",
   img:      "${imgDirectory}",
+  imgHtml:  "${path.images}",
   font:     "${fontDirectory}",
-  webfont:  "${webfontDirectory}",
 };
 // ─────────────────────────────────────────────────────────────
 
@@ -39,32 +39,52 @@ function copyRecursive(src, dest) {
   }
 }
 
-/** url() 안의 로컬 웹폰트 경로를 CMS 변수로 치환 */
-function replaceWebfontPaths(css) {
-  // ../fonts/폴더명/파일명.ext → ${webfontDirectory}파일명.ext
-  return css.replace(
-    /url\((['"]?)\.\.\/fonts\/[^/'"()]+\/([^'"()]+)\1\)/g,
-    (_, q, filename) => `url(${q}${CMS.webfont}${filename}${q})`
-  );
+function walkFiles(dir, predicate, results = []) {
+  if (!fs.existsSync(dir)) return results;
+
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      walkFiles(fullPath, predicate, results);
+      continue;
+    }
+    if (predicate(fullPath)) results.push(fullPath);
+  }
+
+  return results;
 }
 
-/** HTML/CSS 내 이미지 경로를 CMS 변수로 치환 */
+/** url() 안의 로컬 웹폰트 경로를 CMS 변수로 치환 */
+function replaceWebfontPaths(css) {
+  // ../fonts/ → ${fontDirectory} (나머지 경로는 유지)
+  return css.replace(/url\((['"]?)\.\.\/fonts\//g, `url($1${CMS.font}`);
+}
+
+/** CSS 내 이미지 경로를 CMS 변수로 치환 */
 function replaceImgPaths(content) {
-  // assets/images/ → ${imgDirectory}
   return content.replace(/assets\/images\//g, CMS.img);
 }
 
+/** HTML 내 이미지 경로를 CMS 변수로 치환 */
+function replaceImgPathsHtml(content) {
+  return content.replace(/assets\/images\//g, CMS.imgHtml);
+}
+
 /** HTML 파일의 data-include 태그를 실제 파일 내용으로 인라인 */
-function inlineIncludes(html) {
+function inlineIncludes(html, baseDir = DIST) {
   return html.replace(
-    /<div\s+data-include="([^"]+)"><\/div>/g,
+    /<div[^>]*data-include=["']([^"']+)["'][^>]*><\/div>/g,
     (match, includePath) => {
-      const full = path.join(DIST, includePath);
+      const full = includePath.startsWith("/")
+        ? path.join(DIST, includePath.slice(1))
+        : path.resolve(baseDir, includePath);
       if (!fs.existsSync(full)) {
-        console.warn(`  ⚠️  include 파일 없음: ${includePath}`);
+        console.warn(`  ⚠️  include 파일 없음: ${includePath} (기준: ${path.relative(DIST, baseDir) || "."})`);
         return match;
       }
-      return fs.readFileSync(full, "utf-8").trim();
+
+      const content = fs.readFileSync(full, "utf-8").trim();
+      return inlineIncludes(content, path.dirname(full));
     }
   );
 }
@@ -81,36 +101,36 @@ copyRecursive(SRC, DIST);
 console.log("✅  src/ → dist/ 복사 완료");
 
 // 2. HTML 처리: include 인라인 + 이미지 경로 치환
-const htmlFiles = fs.readdirSync(DIST).filter((f) => f.endsWith(".html"));
+const htmlFiles = walkFiles(
+  DIST,
+  (filePath) => filePath.endsWith(".html") && !filePath.includes(`${path.sep}include${path.sep}`)
+);
 
-for (const file of htmlFiles) {
-  const filePath = path.join(DIST, file);
+for (const filePath of htmlFiles) {
+  const label = path.relative(DIST, filePath);
   let html = fs.readFileSync(filePath, "utf-8");
 
-  html = inlineIncludes(html);
-  html = replaceImgPaths(html);
+  html = inlineIncludes(html, path.dirname(filePath));
+  html = replaceImgPathsHtml(html);
 
   fs.writeFileSync(filePath, html, "utf-8");
-  console.log(`✅  ${file} — include 인라인, 이미지 경로 치환`);
+  console.log(`✅  ${label} — include 인라인, 이미지 경로 치환`);
 }
 
 // 3. CSS 처리: 웹폰트 경로 + 이미지 경로 치환
 const cssDir = path.join(DIST, "assets", "css");
-if (fs.existsSync(cssDir)) {
-  const cssFiles = fs.readdirSync(cssDir).filter((f) => f.endsWith(".css"));
+const cssFiles = walkFiles(cssDir, (filePath) => filePath.endsWith(".css"));
 
-  for (const file of cssFiles) {
-    const filePath = path.join(cssDir, file);
-    let css = fs.readFileSync(filePath, "utf-8");
+for (const filePath of cssFiles) {
+  let css = fs.readFileSync(filePath, "utf-8");
 
-    const before = css;
-    css = replaceWebfontPaths(css);
-    css = replaceImgPaths(css);
+  const before = css;
+  css = replaceWebfontPaths(css);
+  css = replaceImgPaths(css);
 
-    if (css !== before) {
-      fs.writeFileSync(filePath, css, "utf-8");
-      console.log(`✅  assets/css/${file} — 경로 치환`);
-    }
+  if (css !== before) {
+    fs.writeFileSync(filePath, css, "utf-8");
+    console.log(`✅  ${path.relative(DIST, filePath)} — 경로 치환`);
   }
 }
 
